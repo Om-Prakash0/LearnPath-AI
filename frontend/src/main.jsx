@@ -2,12 +2,21 @@ import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 import CareerDiscovery from "./CareerDiscovery.jsx";
+import {
+  GamificationAndReadiness,
+  CertsAndProjectsPanel,
+  StagedRoadmapPanel,
+  AdminSection4Panel,
+} from "./Section4Panels.jsx";
+
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+
 const split = (s) =>
   s
     .split(",")
     .map((x) => x.trim())
     .filter(Boolean);
+
 const empty = {
   title: "",
   description: "",
@@ -19,6 +28,7 @@ const empty = {
   syllabus: [],
   url: "",
 };
+
 function App() {
   const [token, setToken] = useState(sessionStorage.getItem("token") || ""),
     [user, setUser] = useState(null),
@@ -40,6 +50,7 @@ function App() {
     [quizzes, setQuizzes] = useState([]),
     [results, setResults] = useState([]),
     [report, setReport] = useState(null),
+    [dash, setDash] = useState(null),
     [users, setUsers] = useState([]),
     [query, setQuery] = useState(""),
     [category, setCategory] = useState(""),
@@ -53,6 +64,7 @@ function App() {
     [answers, setAnswers] = useState({}),
     [seconds, setSeconds] = useState(0),
     [busy, setBusy] = useState(false);
+
   async function api(path, method = "GET", body) {
     const r = await fetch(API + path, {
       method,
@@ -70,6 +82,7 @@ function App() {
       ? r.blob()
       : r.json();
   }
+
   async function run(fn) {
     msg("");
     setBusy(true);
@@ -85,6 +98,7 @@ function App() {
       setBusy(false);
     }
   }
+
   async function refresh(u = user) {
     const [c, p, t, q, r] = await Promise.all([
       api("/courses"),
@@ -100,7 +114,12 @@ function App() {
     setResults(r);
     if (u?.role === "learner") {
       try {
-        setData(await api("/recommendations"));
+        const [rec, d] = await Promise.all([
+          api("/recommendations"),
+          api("/dashboard"),
+        ]);
+        setData(rec);
+        setDash(d);
       } catch (e) {
         msg(e.message);
       }
@@ -114,6 +133,7 @@ function App() {
       setUsers(b);
     }
   }
+
   useEffect(() => {
     if (token)
       run(async () => {
@@ -123,15 +143,18 @@ function App() {
         await refresh(u);
       });
   }, [token]);
+
   useEffect(() => {
     if (!quiz || seconds <= 0) return;
     const t = setTimeout(() => setSeconds((s) => s - 1), 1000);
     return () => clearTimeout(t);
   }, [quiz, seconds]);
+
   function logout() {
     sessionStorage.removeItem("token");
     setToken("");
     setUser(null);
+    setDash(null);
     setData({
       gaps: [],
       path: [],
@@ -142,6 +165,7 @@ function App() {
     setMode("login");
     msg("");
   }
+
   function submitAuth(e) {
     e.preventDefault();
     const b = Object.fromEntries(new FormData(e.target));
@@ -167,6 +191,7 @@ function App() {
       setToken(d.token);
     });
   }
+
   const status = (id) =>
     progress.find((p) => p.course === id)?.status || "Not started";
   const complete = progress.filter((p) => p.status === "Completed").length;
@@ -189,13 +214,15 @@ function App() {
             (tax.roles[user?.profile?.targetRole] || []).length,
         )
       : pathDone;
+
   function updateCourse(id, s) {
     run(async () => {
-      await api("/progress/" + id, "PUT", { status: s });
+      await api("/items/course/" + id + "/progress", "PUT", { status: s });
       await refresh();
-      msg("Progress saved and recommendations refreshed.");
+      msg("Progress saved, XP updated, and recommendations refreshed.");
     });
   }
+
   function feedback(c, interaction) {
     run(async () => {
       await api("/feedback/" + c._id, "PUT", { interaction });
@@ -203,6 +230,7 @@ function App() {
       msg("Feedback saved.");
     });
   }
+
   function Card({ c }) {
     return (
       <article className="course">
@@ -259,6 +287,7 @@ function App() {
       </article>
     );
   }
+
   if (!user)
     return (
       <div className="auth">
@@ -359,6 +388,7 @@ function App() {
         </section>
       </div>
     );
+
   const nav =
     user.role === "learner"
       ? [
@@ -367,6 +397,7 @@ function App() {
           "Career discovery",
           "Assessments",
           "Explore courses",
+          "Certs & Projects",
           "Learning path",
           "Progress",
         ]
@@ -374,9 +405,10 @@ function App() {
           "Manage courses",
           "Manage quizzes",
           ...(user.role === "admin"
-            ? ["Admin dashboard", "Manage users", "Taxonomy"]
+            ? ["Admin dashboard", "AI & Catalog Config", "Manage users", "Taxonomy"]
             : []),
         ];
+
   const filtered = courses.filter(
     (c) =>
       (c.title + " " + c.description + " " + c.skills.join(" "))
@@ -387,6 +419,7 @@ function App() {
       (!skill || c.skills.includes(skill)) &&
       (!maxHours || c.duration <= Number(maxHours)),
   );
+
   return (
     <div className="shell">
       <aside>
@@ -461,6 +494,10 @@ function App() {
               <Stat title="Career skill coverage" value={`${pct || 0}%`} />
               <Stat title="Skills to develop" value={data.gaps.length} />
             </div>
+            <GamificationAndReadiness
+              dash={dash}
+              onAction={() => setPage("Certs & Projects")}
+            />
             <h2>Skill gaps</h2>
             <div className="tags">
               {data.gaps.map((s) => (
@@ -814,6 +851,15 @@ function App() {
             </div>
           </>
         )}
+        {page === "Certs & Projects" && (
+          <CertsAndProjectsPanel
+            api={api}
+            run={run}
+            msg={msg}
+            user={user}
+            onUpdated={() => refresh()}
+          />
+        )}
         {page === "Learning path" && (
           <>
             <section className="panel">
@@ -829,6 +875,7 @@ function App() {
               )}
               <button onClick={() => setPage("My profile")}>Change goal</button>
             </section>
+            <StagedRoadmapPanel api={api} run={run} msg={msg} user={user} />
             <div className="timeline">
               {data.path.map((c, i) => (
                 <div className="step" key={c._id}>
@@ -877,7 +924,8 @@ function App() {
               <h2>Course history</h2>
               {progress.map((p) => (
                 <div className="line" key={p._id}>
-                  {courses.find((c) => c._id === p.course)?.title || "Course"}{" "}
+                  {courses.find((c) => c._id === p.course)?.title ||
+                    `${p.itemType || "Course"}`}{" "}
                   <b>{p.status}</b>
                 </div>
               ))}
@@ -982,6 +1030,14 @@ function App() {
               ))}
             </section>
           </>
+        )}
+        {page === "AI & Catalog Config" && (
+          <AdminSection4Panel
+            api={api}
+            run={run}
+            msg={msg}
+            roles={tax.roles}
+          />
         )}
         {page === "Manage users" && (
           <section className="panel tablewrap">
@@ -1239,6 +1295,7 @@ function App() {
     </div>
   );
 }
+
 function Stat({ title, value }) {
   return (
     <div className="stat">
@@ -1247,4 +1304,5 @@ function Stat({ title, value }) {
     </div>
   );
 }
+
 createRoot(document.getElementById("root")).render(<App />);

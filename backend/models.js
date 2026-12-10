@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 const { Schema, model } = mongoose;
+
 export const User = model(
   "User",
   new Schema(
@@ -31,12 +32,19 @@ export const User = model(
         learningStyle: String,
       },
       proficiency: { type: Map, of: Number, default: {} },
+      gamification: {
+        xp: { type: Number, default: 0 },
+        badges: [{ type: String }],
+        streak: { type: Number, default: 1 },
+        lastActiveDate: { type: Date, default: Date.now },
+      },
       resetHash: { type: String, select: false },
       resetUntil: { type: Date, select: false },
     },
     { timestamps: true },
   ),
 );
+
 export const Course = model(
   "Course",
   new Schema(
@@ -53,11 +61,56 @@ export const Course = model(
       prerequisites: [String],
       syllabus: [String],
       url: String,
+      careerGoal: String,
+      isRemedial: { type: Boolean, default: false },
       version: { type: Number, default: 1 },
     },
     { timestamps: true },
   ),
 );
+
+export const Certification = model(
+  "Certification",
+  new Schema(
+    {
+      title: { type: String, required: true },
+      provider: String,
+      level: {
+        type: String,
+        enum: ["Beginner", "Intermediate", "Advanced"],
+        default: "Beginner",
+      },
+      cost: { type: String, default: "Free" },
+      skills: [String],
+      careerGoal: String,
+      duration: String,
+      url: String,
+    },
+    { timestamps: true },
+  ),
+);
+
+export const Project = model(
+  "Project",
+  new Schema(
+    {
+      title: { type: String, required: true },
+      description: String,
+      difficulty: {
+        type: String,
+        enum: ["Beginner", "Intermediate", "Advanced"],
+        default: "Beginner",
+      },
+      skills: [String],
+      careerGoal: String,
+      estimatedHours: Number,
+      deliverables: [String],
+      repoTemplateUrl: String,
+    },
+    { timestamps: true },
+  ),
+);
+
 export const Quiz = model(
   "Quiz",
   new Schema(
@@ -69,6 +122,7 @@ export const Quiz = model(
     { timestamps: true },
   ),
 );
+
 export const Result = model(
   "Result",
   new Schema(
@@ -81,16 +135,28 @@ export const Result = model(
     { timestamps: true },
   ),
 );
+
 const progressSchema = new Schema(
   {
-    user: Schema.Types.ObjectId,
-    course: Schema.Types.ObjectId,
-    status: { type: String, enum: ["In Progress", "Completed"] },
+    user: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    course: { type: Schema.Types.ObjectId, ref: "Course" },
+    itemType: {
+      type: String,
+      enum: ["course", "certification", "project"],
+      default: "course",
+    },
+    itemId: { type: Schema.Types.ObjectId },
+    status: {
+      type: String,
+      enum: ["In Progress", "Completed"],
+      default: "In Progress",
+    },
   },
   { timestamps: true },
 );
-progressSchema.index({ user: 1, course: 1 }, { unique: true });
+progressSchema.index({ user: 1, course: 1, itemId: 1 }, { unique: true, sparse: true });
 export const Progress = model("Progress", progressSchema);
+
 const feedbackSchema = new Schema(
   {
     user: Schema.Types.ObjectId,
@@ -103,6 +169,7 @@ const feedbackSchema = new Schema(
 );
 feedbackSchema.index({ user: 1, course: 1 }, { unique: true });
 export const Feedback = model("Feedback", feedbackSchema);
+
 export const Taxonomy = model(
   "Taxonomy",
   new Schema({
@@ -110,17 +177,60 @@ export const Taxonomy = model(
     name: String,
   }),
 );
+
 export const Log = model(
   "Log",
   new Schema({ event: String, detail: String }, { timestamps: true }),
 );
-export const Path = model(
-  "Path",
+
+const pathSchema = new Schema(
+  {
+    user: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    targetRole: String,
+    courses: [Schema.Types.ObjectId],
+    stages: [
+      {
+        stageNumber: Number,
+        title: String,
+        outcome: String,
+        estimatedTime: String,
+        prerequisites: [String],
+        skills: [String],
+        courses: [{ type: Schema.Types.ObjectId, ref: "Course" }],
+        certifications: [{ type: Schema.Types.ObjectId, ref: "Certification" }],
+        projects: [{ type: Schema.Types.ObjectId, ref: "Project" }],
+      },
+    ],
+    status: {
+      type: String,
+      enum: ["Active", "Archived"],
+      default: "Active",
+    },
+    notifications: [
+      {
+        message: String,
+        createdAt: { type: Date, default: Date.now },
+        read: { type: Boolean, default: false },
+      },
+    ],
+  },
+  { timestamps: true },
+);
+pathSchema.index(
+  { user: 1, status: 1 },
+  { unique: true, partialFilterExpression: { status: "Active" } },
+);
+export const Path = model("Path", pathSchema);
+
+export const WeightConfig = model(
+  "WeightConfig",
   new Schema(
     {
-      user: { type: Schema.Types.ObjectId, unique: true },
-      targetRole: String,
-      courses: [Schema.Types.ObjectId],
+      skills: { type: Number, default: 30 },
+      interests: { type: Number, default: 25 },
+      careerGoal: { type: Number, default: 25 },
+      difficulty: { type: Number, default: 10 },
+      time: { type: Number, default: 10 },
     },
     { timestamps: true },
   ),
