@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
-import CareerDiscovery from "./CareerDiscovery.jsx";
+import CareerDiscovery from "./CarrerDiscovery.jsx";
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 const split = (s) =>
   s
